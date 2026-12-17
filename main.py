@@ -138,13 +138,23 @@ def main() -> int:
 
     try:
         data = validate_png(source)
-        output_dir.mkdir(parents=True, exist_ok=True)
+        dir_existed = output_dir.is_dir()
+        output_dir.mkdir(parents=True, exist_ok=True, mode=0o755)
+        if not dir_existed:
+            # mkdir's mode is masked by umask (e.g. 027 gives 0750);
+            # a directory we created must stay traversable by the grader.
+            # A pre-existing directory (the grader's own) is left alone.
+            os.chmod(output_dir, 0o755)
         fd, tmp_name = tempfile.mkstemp(
             dir=output_dir, prefix=".entry-", suffix=".tmp"
         )
         try:
             with os.fdopen(fd, "wb") as tmp_file:
                 tmp_file.write(data)
+            # mkstemp creates the temp file with mode 0600; the grader
+            # runs as a different user, so make the output world-readable
+            # before atomically moving it into place.
+            os.chmod(tmp_name, 0o644)
             os.replace(tmp_name, destination)
         except BaseException:
             try:
